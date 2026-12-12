@@ -1,0 +1,206 @@
+diff --git a/rx580/modmenu/Program.cs b/rx580/modmenu/Program.cs
+index 483e08f..40e4667 100644
+--- a/rx580/modmenu/Program.cs
++++ b/rx580/modmenu/Program.cs
+@@ -1,4 +1,4 @@
+-// A menu over the game: switches groups of passes off or to every 2nd/4th frame while it runs (the file
++﻿// A menu over the game: switches groups of passes off or to every 2nd/4th frame while it runs (the file
+ // VICTORY_SKIP_FILE names) and changes a few detail values in the game's memory. Numpad 0 / 0 / F8 / Insert shows/hides it; numpad or arrows + Enter + Tab drive it.
+ // The SHADERS page reads the run's log (--log) and the shader cache (--cache) to show what is being built.
+ using System.Diagnostics;
+@@ -190,7 +190,7 @@ class Menu : Form
+ {
+     // modmenu.exe [--groups <folder with skip_*.txt>] [--skip <skip file>] [--process <name>] [--log <run.log>] [--cache <cache dir>]
+     // without them: this folder's ..\\skip, %LOCALAPPDATA%\victory-rx580\skip.txt, process "victory", the newest run log,
+-    // %LOCALAPPDATA%\OldWolf\cache-simo. --preview <png> [--page <n>] [--lang <en|tr|pt|fr|ar>|--tr] draws the menu with sample data and exits.
++    // %LOCALAPPDATA%\ForkVega8\cache. --preview <png> [--page <n>] [--lang <en|tr|pt|fr|ar>|--tr] draws the menu with sample data and exits.
+     static string Arg(string name, string otherwise)
+     {
+         var a = Environment.GetCommandLineArgs();
+@@ -210,7 +210,7 @@ class Menu : Form
+     static readonly string PipePrepFile = Path.Combine(Path.GetDirectoryName(SkipFile) ?? State, "pipeprep.txt");
+     static readonly string GameProcess = Arg("process", "victory");
+     static readonly string LogArg = Arg("log", null);
+-    static readonly string CacheDir = Arg("cache", Path.Combine(Local, "OldWolf", "cache-simo"));
++    static readonly string CacheDir = Arg("cache", Path.Combine(Local, "ForkVega8", "cache"));
+     static readonly string Auto = Path.Combine(State, "modmenu.json");
+     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+     const string ShaderPage = "SHADERS";
+@@ -532,7 +532,7 @@ class Menu : Form
+             if (migrated) Apply(); // rewrite skip.txt + modmenu.json once with the one-time change
+         }
+         catch (Exception e) { Say(e.Message); }
+-        if (Loc.FromOldWolfSettings(Local) is { Length: > 0 } launcherLang) lang = launcherLang;
++        if (Loc.FromLauncherSettings(Local) is { Length: > 0 } launcherLang) lang = launcherLang;
+         tail.Path = LogArg;
+         timer.Tick += (_, _) => { try { Tick(); } catch (Exception e) { Say(e.Message); } Invalidate(); };
+         timer.Start();
+@@ -607,9 +607,9 @@ class Menu : Form
+     // --log verilmediyse: son 15 dakikada yazilmis en yeni victory_simo_*\run.log
+     static string NewestLog()
+     {
+-        var dirs = new[] { Path.Combine(Local, "OldWolf", "logs"), Path.Combine(Local, "RpfViewer", "boot") };
++        var dirs = new[] { Path.Combine(Local, "ForkVega8", "logs"), Path.Combine(Local, "RpfViewer", "boot") };
+         return dirs.Where(Directory.Exists)
+-            .SelectMany(d => Directory.EnumerateDirectories(d, "victory_simo_*"))
++            .SelectMany(d => Directory.EnumerateDirectories(d, "jogo_*"))
+             .Select(d => new FileInfo(Path.Combine(d, "run.log")))
+             .Where(f => f.Exists && (DateTime.Now - f.LastWriteTime).TotalMinutes < 15)
+             .OrderByDescending(f => f.LastWriteTime)
+@@ -1246,6 +1246,7 @@ class Menu : Form
+ 
+     static GraphicsPath Round(RectangleF r, float rad)
+     {
++        rad = Math.Min(rad, 2f); // Fork Vega 8: square look
+         var p = new GraphicsPath();
+         float d = rad * 2;
+         p.AddArc(r.X, r.Y, d, d, 180, 90);
+@@ -1311,64 +1312,19 @@ class Menu : Form
+         using var text = new SolidBrush(TextC);
+         using var dim = new SolidBrush(Dim);
+ 
+-        // ust: baslik + fps
++        // Fork Vega 8: small title line, fps on the right; no big number, no graph (more room for rows).
+         float avg = hist.Count > 0 ? hist.Average(h => h.ms) : ms;
+-        string fps = ms > 0 ? (1000 / Math.Max(avg, 1)).ToString("0.0", Inv) : "--";
+-        var fpsSz = g.MeasureString(fps, fBig);
+-        string unit = "fps";
+-        var unitSz = g.MeasureString(unit, fSmall);
+-        string sub = ms > 0 ? $"{avg.ToString("0.0", Inv)} ms · {T("10 s average")}" : T("waiting for the game");
+-        if (rtl)
++        string fpsTxt = ms > 0 ? (1000 / Math.Max(avg, 1)).ToString("0.0", Inv) + " fps · " + avg.ToString("0", Inv) + " ms" : T("waiting for the game");
++        var fpsTxtSz = g.MeasureString(fpsTxt, fSmall);
++        using (var fb = new SolidBrush(ms <= 0 ? Dim : avg < 50 ? Good : avg < 85 ? Warn : Bad))
+         {
+-            var titleSz = g.MeasureString("OLD WOLF", fTitle);
+-            g.DrawString("OLD WOLF", fTitle, accent, Wd - 18 - titleSz.Width, 16);
+-            g.DrawString(T("mod menu"), fSmall, dim, new RectangleF(130, 16.5f, Wd - 18 - titleSz.Width - 134, 20), sfRtl);
+-            using (var fb = new SolidBrush(ms <= 0 ? Dim : avg < 50 ? Good : avg < 85 ? Warn : Bad)) g.DrawString(fps, fBig, fb, 18, 6);
+-            g.DrawString(unit, fSmall, dim, 18 + fpsSz.Width - 4, 22);
+-            g.DrawString(sub, fSmall, dim, new RectangleF(130, 36, Wd - 148, 20), sfRtl);
+-        }
+-        else
+-        {
+-            g.DrawString("OLD WOLF", fTitle, accent, 18, 16);
+-            g.DrawString(T("mod menu"), fSmall, dim, 18 + g.MeasureString("OLD WOLF", fTitle).Width, 16.5f);
+-            float fpsX = Wd - 18 - unitSz.Width - fpsSz.Width + 4;
+-            using (var fb = new SolidBrush(ms <= 0 ? Dim : avg < 50 ? Good : avg < 85 ? Warn : Bad)) g.DrawString(fps, fBig, fb, fpsX, 6);
+-            g.DrawString(unit, fSmall, dim, Wd - 18 - unitSz.Width, 22);
+-            g.DrawString(sub, fSmall, dim, 18, 36);
+-        }
+-
+-        // kare suresi grafigi (son 10 sn)
+-        var gr = new RectangleF(18, 58, Wd - 36, 28);
+-        Fill(g, Color.FromArgb(14, 255, 255, 255), gr, 6);
+-        var pts = hist.ToArray();
+-        if (pts.Length > 1)
+-        {
+-            float top = Math.Max(100, pts.Max(p => p.ms));
+-            var now = DateTime.Now;
+-            var line = pts.Select(p => new PointF(
+-                gr.Right - 4 - (float)((now - p.t).TotalSeconds / 10.0) * (gr.Width - 8),
+-                gr.Bottom - 3 - Math.Min(p.ms / top, 1f) * (gr.Height - 6))).ToArray();
+-            var clip = g.Clip;
+-            g.SetClip(gr, CombineMode.Intersect);
+-            using (var area = new GraphicsPath())
+-            {
+-                area.AddLines(line);
+-                area.AddLine(line[^1].X, gr.Bottom - 2, line[0].X, gr.Bottom - 2);
+-                area.CloseFigure();
+-                using var ab = new SolidBrush(Color.FromArgb(46, Accent));
+-                g.FillPath(ab, area);
+-            }
+-            using (var lp = new Pen(Accent, 1.6f)) g.DrawLines(lp, line);
+-            g.Clip = clip;
+-        }
+-        else
+-        {
+-            using var dp = new Pen(Color.FromArgb(50, 255, 255, 255)) { DashStyle = DashStyle.Dash };
+-            g.DrawLine(dp, gr.X + 6, gr.Y + gr.Height / 2, gr.Right - 6, gr.Y + gr.Height / 2);
++            if (rtl) { g.DrawString("FORK VEGA 8", fTitle, accent, Wd - 14 - g.MeasureString("FORK VEGA 8", fTitle).Width, 9); g.DrawString(fpsTxt, fSmall, fb, 14, 9); }
++            else { g.DrawString("FORK VEGA 8", fTitle, accent, 14, 9); g.DrawString(fpsTxt, fSmall, fb, Wd - 14 - fpsTxtSz.Width, 9); }
+         }
++        using (var sep = new Pen(Line)) g.DrawLine(sep, 0, 30, Wd, 30);
+ 
+         // sekmeler (sigmazsa alt satira)
+-        float tx = rtl ? Wd - 18 : 18, ty = 98;
++        float tx = rtl ? Wd - 14 : 14, ty = 38;
+         tabHits.Clear();
+         rowHits.Clear();
+         for (int n = 0; n < pages.Length; n++)
+@@ -1419,7 +1375,7 @@ class Menu : Form
+                 : making ? T("Building pipelines")
+                 : building ? T("Some draws have no pipeline")
+                 : T("All pipelines ready");
+-            string sub2 = noLog ? T("start the game from Old Wolf")
++            string sub2 = noLog ? T("start the game from Fork Vega 8")
+                 : making ? F("{0} in progress · objects may be missing", tail.BeingMade)
+                 : building ? F("{0} draws a frame skipped, none being built", tail.Dropped)
+                 : tail.FpsSeen ? T("no stutter from shader building") : "";
+diff --git a/rx580/modmenu/Strings.cs b/rx580/modmenu/Strings.cs
+index 50d9c55..51366f8 100644
+--- a/rx580/modmenu/Strings.cs
++++ b/rx580/modmenu/Strings.cs
+@@ -1,4 +1,4 @@
+-using System.Globalization;
++﻿using System.Globalization;
+ using System.Text.Json;
+ 
+ namespace ModMenu;
+@@ -146,7 +146,7 @@ static class Loc
+         ["Shader cache on disk"] = "Кеш шейдерів на диску",
+         ["filled by Prepare; deleting it makes the first start very slow"] = "заповнюється «Підготувати»; якщо видалити, перший запуск буде дуже повільним",
+         ["No game log found"] = "Журнал гри не знайдено",
+-        ["start the game from Old Wolf"] = "запустіть гру з Old Wolf",
++        ["start the game from Fork Vega 8"] = "запустіть гру з Fork Vega 8",
+         ["Waiting for the game..."] = "Очікування гри...",
+         ["Building pipelines"] = "Створення конвеєрів",
+         ["{0} in progress · objects may be missing"] = "{0} у процесі · об'єкти можуть бути відсутні",
+@@ -382,7 +382,7 @@ static class Loc
+         ["Shader cache on disk"] = "磁盘着色器缓存",
+         ["filled by Prepare; deleting it makes the first start very slow"] = "通过“准备”预先生成；删除后首次启动会非常卡慢",
+         ["No game log found"] = "未找到游戏日志",
+-        ["start the game from Old Wolf"] = "请从 Old Wolf 启动器启动游戏",
++        ["start the game from Fork Vega 8"] = "请从 Fork Vega 8 启动器启动游戏",
+         ["Waiting for the game..."] = "正在等待游戏...",
+         ["Building pipelines"] = "正在编译管线",
+         ["{0} in progress · objects may be missing"] = "正在编译 {0} 个 · 部分物体可能暂时缺失",
+@@ -617,7 +617,7 @@ static class Loc
+         ["Shader cache on disk"] = "Кэш шейдеров на диске",
+         ["filled by Prepare; deleting it makes the first start very slow"] = "заполняется через Prepare; удаление сильно замедлит первый запуск",
+         ["No game log found"] = "Лог игры не найден",
+-        ["start the game from Old Wolf"] = "запустите игру через OLD WOLF",
++        ["start the game from Fork Vega 8"] = "запустите игру через Fork Vega 8",
+         ["Waiting for the game..."] = "Ожидание игры...",
+         ["Building pipelines"] = "Сборка конвейеров",
+         ["{0} in progress · objects may be missing"] = "{0} в процессе · объекты могут пропадать",
+@@ -991,7 +991,7 @@ static class Loc
+ 
+         // SHADERS status card
+         ["No game log found"] = ("Oyun logu bulunamadı", "Log do jogo não encontrado", "Journal du jeu introuvable", "لم يُعثر على سجل اللعبة"),
+-        ["start the game from Old Wolf"] = ("oyunu Old Wolf'tan aç", "inicie o jogo pelo Old Wolf", "lancez le jeu depuis Old Wolf", "شغّل اللعبة من Old Wolf"),
++        ["start the game from Fork Vega 8"] = ("oyunu Fork Vega 8'den aç", "inicie o jogo pelo Fork Vega 8", "lancez le jeu depuis Fork Vega 8", "شغّل اللعبة من Fork Vega 8"),
+         ["Waiting for the game..."] = ("Oyun bekleniyor...", "Aguardando o jogo...", "En attente du jeu...", "في انتظار اللعبة..."),
+         ["Building pipelines"] = ("Pipeline'lar yapılıyor", "Compilando pipelines", "Création des pipelines", "جارٍ بناء خطوط الأنابيب"),
+         ["{0} in progress · objects may be missing"] = ("{0} tanesi yapılıyor · nesne eksik olabilir", "{0} em andamento · objetos podem faltar", "{0} en cours · des objets peuvent manquer", "{0} قيد البناء · قد تختفي بعض العناصر"),
+@@ -1096,15 +1096,15 @@ static class Loc
+         return string.IsNullOrEmpty(c) ? "en" : c;
+     }
+ 
+-    /// Reads %LOCALAPPDATA%\OldWolf\settings.json ("Language") and falls back to Windows display language when empty.
+-    /// Returns null when OldWolf\settings.json does not exist or has no Language property, so caller can fall back to modmenu.json.
+-    public static string FromOldWolfSettings(string localAppData)
++    /// Reads %LOCALAPPDATA%\ForkVega8\settings.json ("Language") and falls back to Windows display language when empty.
++    /// Returns null when ForkVega8\settings.json does not exist or has no Language property, so caller can fall back to modmenu.json.
++    public static string FromLauncherSettings(string localAppData)
+     {
+-        string env = Normalize(Environment.GetEnvironmentVariable("OLDWOLF_LANG"));
++        string env = Normalize(Environment.GetEnvironmentVariable("FORKVEGA8_LANG"));
+         if (!string.IsNullOrEmpty(env)) return env;
+         try
+         {
+-            string path = Path.Combine(localAppData, "OldWolf", "settings.json");
++            string path = Path.Combine(localAppData, "ForkVega8", "settings.json");
+             if (!File.Exists(path)) return null;
+             using var doc = JsonDocument.Parse(File.ReadAllText(path));
+             if (doc.RootElement.TryGetProperty("Language", out var prop) && prop.ValueKind == JsonValueKind.String)
