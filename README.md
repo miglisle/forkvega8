@@ -106,3 +106,5 @@ Antes de descrever o erro, coloque estas informações no começo da issue:
 Se o jogo fechou, anexe também o `run.log` da pasta mais nova em `%LOCALAPPDATA%\ForkVega8\logs` (cole esse caminho na barra do Explorador).
 
 Issue sem essas informações pode ser fechada, porque sem elas não dá para saber a causa.
+
+um app feito so pra notebook fraco, notebook fraco ainda não fica por fora! :3
