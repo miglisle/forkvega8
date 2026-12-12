@@ -24,7 +24,7 @@ O Windows pode mostrar "O Windows protegeu o computador", porque o exe não tem 
 
 - Todas as opções gráficas em páginas: Tela, Efeitos, Distância, Mundo, Imagem, Jogo, Desempenho, Boost e Avançado
 - Perfil **"Vega 8 estavel"**, feito para não estourar a memória da iGPU
-- **Preparar shaders antes de jogar**, para travar menos
+- **Preparar shaders**: automático antes de jogar ou pelo botão **Preparar shaders**, com barra de progresso real (quantos já foram e a porcentagem)
 - Página **Diagnóstico**: depois de cada sessão mostra FPS, ms, memória e por que o jogo fechou (falta de memória, device removed, crash do jogo)
 - Backup automático das configurações antes de salvar
 - Não altera nenhum arquivo do jogo
@@ -64,7 +64,7 @@ dotnet build rx580/modmenu -c Release
 Para montar o zip da release depois de compilar:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File launcher\build.ps1 -Version 1.0 -Bin <pasta com runtime\, modmenu\, trainer\ e rx580\skip>
+powershell -ExecutionPolicy Bypass -File launcher\build.ps1 -Version 2.0
 ```
 
 ## Limites conhecidos
@@ -81,7 +81,7 @@ GPL-3.0, a mesma da runtime VIctory. Veja `LICENSE` e `NOTICES.txt`.
 
 ## Versão
 
-A versão 1.0 ainda pode ser instável ou ter partes feias. A 2.0 vai ser melhor: enquanto isso, mande os erros que achar em **[Issues](../../issues)**. É assim que o app melhora.
+Versão atual: **2.0** (interface nova com animações, janela redimensionável, página Sombras e limite de memória de vídeo). Ainda é um projeto em teste: mande os erros que achar em **[Issues](../../issues)**. É assim que o app melhora.
 
 ## Issues
 
@@ -98,5 +98,3 @@ Antes de descrever o erro, coloque estas informações no começo da issue:
 Se o jogo fechou, anexe também o `run.log` da pasta mais nova em `%LOCALAPPDATA%\ForkVega8\logs` (cole esse caminho na barra do Explorador).
 
 Issue sem essas informações pode ser fechada, porque sem elas não dá para saber a causa.
-
-(to precisando de uma ram de 16gb pra o projeto continuar, então, pode demorar um pouco os update.)
