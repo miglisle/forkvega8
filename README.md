@@ -78,3 +78,23 @@ Detalhes em [OTIMIZACAO.md](OTIMIZACAO.md).
 ## Licença
 
 GPL-3.0, a mesma da runtime VIctory. Veja `LICENSE` e `NOTICES.txt`.
+
+## Versão
+
+A versão 1.0 ainda pode ser instável ou ter partes feias. A 2.0 vai ser melhor: enquanto isso, mande os erros que achar em **[Issues](../../issues)**. É assim que o app melhora.
+
+## Issues
+
+Antes de descrever o erro, coloque estas informações no começo da issue:
+
+- **Placa de vídeo:** (ex.: Radeon Vega 8, RX 580, GTX 1650)
+- **Processador:** (ex.: Ryzen 7 5825U)
+- **RAM:** quanto tem no total (ex.: 16 GB) e se é notebook ou PC
+- **Windows:** versão (ex.: Windows 10 22H2)
+- **Perfil e opções:** qual perfil usou e o que mudou
+- **O que aconteceu:** o que você fez e o que deu errado (crash, tela preta, FPS baixo...)
+- **Diagnóstico:** um print da página **Diagnóstico** do app depois do erro
+
+Se o jogo fechou, anexe também o `run.log` da pasta mais nova em `%LOCALAPPDATA%\ForkVega8\logs` (cole esse caminho na barra do Explorador).
+
+Issue sem essas informações pode ser fechada, porque sem elas não dá para saber a causa.
