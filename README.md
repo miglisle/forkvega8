@@ -98,3 +98,5 @@ Antes de descrever o erro, coloque estas informações no começo da issue:
 Se o jogo fechou, anexe também o `run.log` da pasta mais nova em `%LOCALAPPDATA%\ForkVega8\logs` (cole esse caminho na barra do Explorador).
 
 Issue sem essas informações pode ser fechada, porque sem elas não dá para saber a causa.
+
+(to precisando de uma ram de 16gb pra o projeto continuar, então, pode demorar um pouco os update.)
