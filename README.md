@@ -5,6 +5,14 @@ Testado num Ryzen 7 5825U com Vega 8 e 16 GB de RAM.
 
 > **Não inclui arquivos do jogo.** Você precisa dos seus próprios arquivos do jogo (`game_scarlett_master.exe`).
 
+## Capturas de tela
+
+| | |
+|---|---|
+| ![Perfil](imagens/perfis.png) | ![Tela](imagens/tela.png) |
+| ![Sombras](imagens/sombras.png) | ![Distância](imagens/distancia.png) |
+| ![Boost](imagens/boost.png) | ![Diagnóstico](imagens/diagnostico.png) |
+
 ## Como usar
 
 1. Baixe o `ForkVega8-vX.zip` em **[Releases](../../releases)** e extraia numa pasta.
