@@ -1,7 +1,6 @@
 # Gera o icone, compila o ForkVega8.exe e monta dist\ForkVega8-vX.zip para a pagina de Releases.
-# -Bin: pasta com os binarios ja compilados (runtime\, modmenu\, trainer\ e rx580\skip).
-# Padrao: a pasta ForkVega8 ao lado deste repositorio (a instalacao local).
-param([string]$Version = '1.0', [string]$Bin = (Join-Path (Split-Path (Split-Path $PSScriptRoot)) 'ForkVega8'))
+# -Bin: pasta com os binarios (padrao: a raiz do projeto, com runtime\, modmenu\, trainer\ e rx580\skip).
+param([string]$Version = '1.0', [string]$Bin = (Split-Path $PSScriptRoot))
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $root = Split-Path $PSScriptRoot
