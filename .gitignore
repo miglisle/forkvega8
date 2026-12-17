@@ -1,22 +1,13 @@
-# Coisas da sua maquina: nao vao para o GitHub
-config.json
-caminhos.json
-perfis/
-backups/
-erros.log
-ForkVega8.v*.ps1
-
-# Nunca publique arquivos do jogo nem binarios
+target/
+obj/
+bin/
 *.exe
 *.dll
-*.dmp
-
-# Gerados pelo launcher\build.ps1 (o zip vai na pagina de Releases)
-dist/
-launcher/icon.ico
-
-# Binarios (vao so no zip da release)
-runtime/
-modmenu/
-trainer/
-rx580/
+*.pdb
+*.log
+*.asi
+/backups/
+/config.json
+/caminhos.json
+/perfis/
+/capitulos/partidas/

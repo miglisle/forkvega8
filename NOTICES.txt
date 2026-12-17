@@ -1,39 +1,9 @@
-AVISOS DE TERCEIROS E LICENCAS
-==============================
+Fork Vega 8 2.1 | Third-party notices
 
-O pacote do Fork Vega 8 inclui componentes de terceiros. Estes avisos sao
-exigidos pelas licencas deles e nao indicam apoio ou vinculo dos autores com
-este projeto.
-
-Nenhum arquivo, recurso ou dado do jogo esta incluido.
-
-1. Runtime VIctory (runtime\victory.exe, runtime\shader-replace\)
-   Original: https://github.com/Marvisak/VIctory
-   Fork usado como base: https://github.com/bymsec/victory-rx580 (commit 533901a)
-   Licenca: GNU General Public License v3.0 ou posterior (GPL-3.0-or-later).
-   O runtime\victory.exe deste pacote foi compilado a partir dessa base com as
-   mudancas da pasta patches\ deste repositorio. O codigo-fonte completo
-   corresponde a base acima mais esses patches.
-
-2. Mod menu (modmenu\)
-   Fonte: https://github.com/bymsec/victory-rx580 (pasta rx580/modmenu),
-   compilado com as mudancas da pasta patches\.
-   Licenca: GPL-3.0-or-later.
-
-3. Microsoft DirectX 12 Agility SDK (runtime\D3D12\D3D12Core.dll)
-   https://www.nuget.org/packages/Microsoft.Direct3D.D3D12
-   Redistribuido conforme a licenca do Agility SDK da Microsoft.
-
-4. ScriptHook VI (trainer\shvi\shvi_core.dll e plugin de exemplo)
-   https://github.com/modpapi/scripthook-vi
-
-5. VIctoryTrainer (trainer\shvi\plugins\trainer.asi e catalogo de veiculos)
-   https://github.com/Keel62155/VIctoryTrainer
-   Licenca: GPL-3.0-or-later.
-
-6. GTA VI NativeDB (trainer\shvi\natives\1794606036.json)
-   Do ScriptHook VI (https://github.com/modpapi/scripthook-vi).
-   Licenca: Creative Commons Attribution 4.0 International (CC BY 4.0),
-   https://creativecommons.org/licenses/by/4.0/ . Copia sem alteracoes.
-
-O texto completo da GPL-3.0 esta no arquivo LICENSE.
+VIctory, including changes to the runtime and settings overlay, GPL-3.0-or-later.
+https://github.com/Marvisak/VIctory
+https://github.com/bymsec/victory-rx580 (base 533901a)
+The accompanying source tree includes the current fork and the mod menu.
+DirectX 12 Agility SDK, Microsoft, distributed under its own terms.
+https://www.nuget.org/packages/Microsoft.Direct3D.D3D12
+Kerosene 0.13.0-alpha and ViceHook are third-party components, not covered by this project's GPL license. Original authors retain their rights. The bundled theme and adapter are local customizations. https://kerosene.gg/
