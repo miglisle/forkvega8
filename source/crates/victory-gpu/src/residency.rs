@@ -14,6 +14,10 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 
+#[path="ram_guard.rs"]
+pub(crate) mod ram_guard;
+#[path="texture_stream.rs"]
+pub(crate) mod texture_stream;
 const MIB: u64 = 1 << 20;
 
 /// `VICTORY_RESIDENCY=1`: the memory budgets of this module (off by default).
@@ -222,10 +226,23 @@ pub(crate) fn refresh() {
     if !on() {
         return;
     }
-    refresh_shared();
+    let local = refresh_shared();
+    static STREAM: OnceLock<bool> = OnceLock::new();
+    if let Some((budget,used)) = local
+        && *STREAM.get_or_init(|| std::env::var_os("VICTORY_FV_TEXTURE_STREAM").is_none_or(|v| v != "0"))
+        && crate::host::host_uma()
+    {
+        texture_stream::update(budget,used);
+    }
     let Some(status) = memory_status() else { return };
     let (physical, commit) = (status.ullAvailPhys, status.ullAvailPageFile);
     HEADROOM.store(physical.min(commit), Ordering::Relaxed);
+    static GUARD: OnceLock<bool> = OnceLock::new();
+    if small_host_ram() && *GUARD.get_or_init(|| std::env::var_os("VICTORY_FV_RAM_GUARD").is_none_or(|v| v != "0"))
+        && crate::host::host_uma()
+    {
+        ram_guard::update(physical, commit, local);
+    }
     let was = pressured();
     let pressure = next_pressure_for(was, physical, commit, small_host_ram());
     if pressure != was {
@@ -285,13 +302,13 @@ fn shared_levels(was: bool, usage: u64, budget: u64) -> (bool, bool) {
 
 /// Samples the shared memory's use (once a second, by [`refresh`]).
 /// `VICTORY_SHARED_PRESSURE=0`: not looked at, as before.
-fn refresh_shared() {
+fn refresh_shared() -> Option<(u64,u64)> {
     static ON: OnceLock<bool> = OnceLock::new();
     if !*ON.get_or_init(|| std::env::var_os("VICTORY_SHARED_PRESSURE").is_none_or(|v| v != "0")) {
-        return;
+        return None;
     }
-    let Some([_, [budget, usage, ..]]) = crate::host::host().and_then(|h| h.video_memory_groups()) else {
-        return;
+    let Some([[local_budget, local_usage, ..], [budget, usage, ..]]) = crate::host::host().and_then(|h| h.video_memory_groups()) else {
+        return None;
     };
     let was = SHARED_PRESSURED.load(Ordering::Relaxed);
     let (pressure, critical) = shared_levels(was, usage, budget);
@@ -311,6 +328,9 @@ fn refresh_shared() {
             tracing::info!(shared_used_mib = usage >> 20, shared_budget_mib = budget >> 20, "shared memory pressure cleared");
         }
     }
+    // The raw LOCAL budget is the shared physical pool on UMA. Keep this
+    // signal separate from critical_commit to avoid refusing visible uploads.
+    Some((local_budget, local_usage))
 }
 
 /// True when OS commit headroom is critically low (< 1.5 GiB) or an allocation

@@ -1,4 +1,4 @@
-Fork Vega 8 2.2 Stable | Third-party notices
+Fork Vega 8 2.2.2 Memory Preview | Third-party notices
 
 VIctory, including changes to the runtime and settings overlay, GPL-3.0-or-later.
 https://github.com/Marvisak/VIctory

@@ -1,8 +1,8 @@
 # Fork Vega 8
 
-**v2.2 Stable** · Windows x64 · AMD Zen 3
+**v2.2.2 Memory Preview** · Windows x64 · AMD Zen 3
 
-[Download for Windows](https://github.com/miglisle/forkvega8/releases/latest) · [Report a bug](https://github.com/miglisle/forkvega8/issues) · [Build from source](#building-from-source)
+[Download for Windows](https://github.com/miglisle/forkvega8/releases/tag/v2.2.2-memory-preview) · [Report a bug](https://github.com/miglisle/forkvega8/issues) · [Build from source](#building-from-source)
 
 I started Fork Vega 8 on a Ryzen 7 5825U laptop with Radeon Vega 8 graphics and 16 GB of shared memory. I wanted to try different VIctory settings and find out why a session slowed down without digging through a log every time.
 
@@ -10,9 +10,37 @@ The launcher lets you change graphics settings, prepare shaders and compare rece
 
 ![Display settings in Fork Vega 8 v2.2, with the output resolution selector open](images/display.png)
 
+## About this preview
+
+This release adds **320 MB** to Performance → GPU buffer copies and **3 threads** to Advanced → Parallel comparison. Both are optional. The runtime is unchanged from 2.2.1.
+
+### Try the 320 MB setup
+
+Save your current profile first. Set translation, recording and copy threads to 8, 6 and 3 respectively. Choose 320 MB for GPU buffer copies. In Advanced, select 3 for Parallel comparison, enable the AVX2 comparison test and keep Batch comparison enabled. Append these two entries to Extra variables, keeping any existing settings.
+
+```text
+VICTORY_SIMD_COPYBACK=1
+VICTORY_LAND_COALESCE=1
+```
+
+Restart the game. If memory pressure increases or the game closes, restore the previous profile and remove the two entries.
+
+In a stationary scene on a Ryzen 7 5825U with Vega 8 and 16 GB RAM, the previous configuration averaged 5.06 FPS. The 320 MB setup averaged 6.99 and 7.15 FPS in two short runs. Peak sampled GPU memory increased from 5,203 to 5,501 MiB. Both runs used 1280×720 output, 0.5 render scale and the same save. These averages use eight logged intervals per run.
+
+A separate instrumented test recorded 6.77 FPS overall and a 3.27 FPS 1% low across 723 frames with the 320 MB setup. Frame times still vary. Stable 10 FPS has not been achieved.
+
+### Memory and input features
+
+- The runtime checks the Windows GPU budget on integrated graphics. It can retire idle texture blocks earlier when all their occupants qualify. Referenced textures and render targets stay protected.
+- CPU comparisons can share results for aligned ranges within the same submission and snapshot.
+- With keyboard and mouse and Short taps enabled, the input thread requests a 4 ms polling interval. A tap expires when delivered or after 420 ms. Frame time still affects response.
+- Below 768 MiB of free RAM, speculative texture requests can reuse staging space but cannot grow it. Direct draw requests are exempt from this reserve.
+
+To isolate a change, set one variable at a time in Advanced and restart the game. Use `VICTORY_FV_TEXTURE_STREAM=0`, `VICTORY_FV_RAM_GUARD=0`, `VICTORY_FV_SHARE_SCANS=0` or `VICTORY_STAGING_RAM_RESERVE_MB=0`.
+
 ## First run
 
-1. Download **ForkVega8-v2.2-Stable-Windows-x64.zip** from Releases. Extract the whole folder somewhere you can write to.
+1. Download **ForkVega8-v2.2.2-Memory-Preview-Windows-x64.zip** from Releases. Extract the whole folder somewhere you can write to.
 2. Run `ForkVega8.exe`. Keep the `app` folder next to it.
 3. Select your own game executable. Open **EZ Setup** and choose a profile. Try **Vega 8 Stable** first on integrated graphics.
 4. Under **Game → Prepare shaders**, choose **Used only** for a shorter first pass. Click **Prepare shaders** to watch progress, or press **Play** to prepare and launch in one go.
@@ -51,7 +79,7 @@ The report reads the last 6 MiB of the log. Medians use up to 40 samples. A spik
 | Numpad 0 | Graphics menu, when enabled |
 | F7 | Optional offline trainer |
 
-## What's changed in 2.2
+## Earlier changes in 2.2
 
 - A failed shader pass no longer shows **Shaders ready**. Switching from **Used only** to **All** starts a new pass on the next launch.
 - Stopping shader preparation targets the process started by this launcher.
@@ -76,7 +104,7 @@ cargo build --release -p victory
 dotnet build rx580/modmenu/modmenu.csproj -c Release
 ```
 
-The Cargo command builds a standard runtime. For the trainer adapter, run `cl /LD /MT /EHsc adapter.cpp /Fe:shvi_core.dll` from `trainer/shvi` in an x64 MSVC developer prompt.
+The Cargo command builds a standard runtime. The Windows preview was built with Rust 1.98.1, `-Ctarget-cpu=znver3` and release debug info disabled. For the trainer adapter, run `cl /LD /MT /EHsc adapter.cpp /Fe:shvi_core.dll` from `trainer/shvi` in an x64 MSVC developer prompt.
 
 These commands build individual components. The source archive excludes third-party trainer binaries, SDK binaries, compiled shaders and PGO training profiles. For a complete installation use the Windows release.
 

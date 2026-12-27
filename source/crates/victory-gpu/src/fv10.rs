@@ -29,7 +29,9 @@ pub fn cap() -> usize {
         use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
         static ENABLE: OnceLock<bool> = OnceLock::new();
         static UMA: OnceLock<bool> = OnceLock::new();
-        if !flag("VICTORY_FV_PRESSURE", &ENABLE) || !*UMA.get_or_init(crate::host::host_uma) {
+        let aggressive = flag("VICTORY_FV_PRESSURE", &ENABLE);
+        if !aggressive && !super::fast_returns() { return NORMAL; }
+        if !*UMA.get_or_init(crate::host::host_uma) {
             return NORMAL;
         }
         static LAST: AtomicUsize = AtomicUsize::new(NORMAL);
@@ -40,7 +42,12 @@ pub fn cap() -> usize {
             m.dwLength = std::mem::size_of_val(&m) as u32;
             // SAFETY: m is a valid writable status record.
             if unsafe { GlobalMemoryStatusEx(&mut m) } != 0 {
-                LAST.store(limit(m.ullAvailPhys), Relaxed);
+                // Keep room for a large hot snapshot even under pressure.
+                let bytes = if aggressive { limit(m.ullAvailPhys) }
+                    else if m.ullAvailPhys < (1024 << 20) { 192 << 20 }
+                    else if m.ullAvailPhys < (1536 << 20) { 320 << 20 }
+                    else { NORMAL };
+                LAST.store(bytes, Relaxed);
             }
         }
         LAST.load(Relaxed)

@@ -692,7 +692,7 @@ impl VirtualTaps {
     fn update(&mut self, pad: &mut PadState, now: u64, delivered: u64, context: u8) {
         const LT: u32 = 1 << 14;
         const RT: u32 = 1 << 15;
-        const MAX_US: u64 = 300_000;
+        const MAX_US: u64 = 420_000;
         if context == 0 || context != self.context {
             *self = Self { context, ..Self::default() };
             if context == 0 { return; }
@@ -729,6 +729,17 @@ impl VirtualTaps {
 mod fv_tap_tests {
     use super::*;
     #[test]
+    fn tap_survives_a_slow_frame() {
+        let mut t = VirtualTaps::default();
+        t.update(&mut PadState { buttons: A, ..Default::default() }, 1, 0, 1);
+        let mut p = PadState::default();
+        t.update(&mut p, 360000, 0, 1);
+        assert_eq!(p.buttons, A);
+        let mut p = PadState::default();
+        t.update(&mut p, 365000, 360000, 1);
+        assert_eq!(p.buttons, 0);
+    }
+    #[test]
     fn delivered_once_even_at_four_fps() {
         let mut taps = VirtualTaps::default();
         let mut p = PadState { buttons: A, right_trigger: 1.0, ..Default::default() };
@@ -742,7 +753,7 @@ mod fv_tap_tests {
     }
     #[test]
     fn no_replay_on_timeout_focus_or_context_change() {
-        for (time, ctx) in [(300001, 1), (20, 0), (20, 2)] {
+        for (time, ctx) in [(420001, 1), (20, 0), (20, 2)] {
             let mut t = VirtualTaps::default();
             t.update(&mut PadState { buttons: X, ..Default::default() }, 1, 0, 1);
             let mut p = PadState::default();
@@ -845,7 +856,8 @@ impl Hub {
         hub.poll();
         std::thread::spawn(move || {
             loop {
-                std::thread::sleep(POLL);
+                // Faster sampling only for the launcher keyboard/mouse tap mode.
+                std::thread::sleep(if fv_taps() { Duration::from_millis(4) } else { POLL });
                 hub.poll();
             }
         });

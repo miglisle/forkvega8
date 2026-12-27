@@ -17,6 +17,28 @@
 
 #[path="fv10.rs"]
 mod fv10;
+#[path="uma_snapshots.rs"]
+mod uma_snapshots;
+
+static UMA_FREE: Mutex<uma_snapshots::SnapshotPool> = Mutex::new(uma_snapshots::SnapshotPool::new());
+
+pub(crate) fn trim_free_snapshots(limit: usize) -> usize {
+    if !fast_returns() { return 0; }
+    let Ok(mut pool) = UMA_FREE.try_lock() else { return 0; };
+    if pool.bytes <= limit { return 0; }
+    let before = pool.bytes;
+    let gone = pool.trim(snapshots_kept(), limit);
+    let released = before - pool.bytes;
+    drop(pool);
+    drop(gone);
+    released
+}
+
+fn fast_returns() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_FV_SNAPSHOT_CACHE").is_none_or(|v| v != "0"))
+        && crate::host::host_uma()
+}
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
@@ -1577,6 +1599,12 @@ static POOL: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
 /// for the big heap's, which then got another, until eight of them were
 /// reserved (1.4 GB in run 24).
 fn pooled(n: usize) -> Vec<u8> {
+    if fast_returns() {
+        let max = n.saturating_mul(4).max(1 << 20);
+        let hit = UMA_FREE.lock().unwrap_or_else(|e| e.into_inner()).take(n, max);
+        // A miss can fault or enter the Windows allocator. Do that unlocked.
+        return hit.unwrap_or_else(|| Vec::with_capacity(n));
+    }
     let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
     let most = n.saturating_mul(4).max(1 << 20);
     let fit = if fv10::sorted() { fv10::fit(&pool,n,most) } else { pool
@@ -1613,6 +1641,15 @@ fn snapshots_kept() -> usize {
 /// bytes in all.
 fn give_back(v: Vec<u8>) {
     let cap = fv10::cap();
+    if fast_returns() {
+        let cap = cap.min(crate::residency::ram_guard::idle_cap());
+        // Only free snapshots are trimmed. Live snapshots stay owned by their Shadows.
+        if v.capacity() > cap { return; }
+        let gone = UMA_FREE.lock().unwrap_or_else(|e| e.into_inner())
+            .recycle(v, snapshots_kept(), cap);
+        drop(gone);
+        return;
+    }
     if cap < (512 << 20) && v.capacity() > cap { return; }
     let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
     if fv10::sorted() {
@@ -2501,6 +2538,10 @@ pub(crate) fn find_all(work: &[(Arc<Shadow>, usize, usize)]) -> Vec<Vec<(usize, 
         .collect();
     static BATCH: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let compare = if fv10::flag("VICTORY_FV_RETURN", &BATCH) { scan_batches } else { find_pieces };
+    static SHARE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *SHARE.get_or_init(|| std::env::var_os("VICTORY_FV_SHARE_SCANS").is_none_or(|v| v != "0")) {
+        return fv_ranges::compare_once(scans, PIECE, compare);
+    }
     if !fv10::unique() { return compare(scans); }
     // Only reuse exact matches from this immutable submission. Never use
     // address alone: the backing and before image must both match.
@@ -4279,7 +4320,10 @@ pub(crate) fn memory() -> [u64; 6] {
             .sum();
         (seen.len() as u64, bytes)
     };
-    let (kept, kept_bytes) = {
+    let (kept, kept_bytes) = if fast_returns() {
+        let pool = UMA_FREE.lock().unwrap_or_else(|e| e.into_inner());
+        (pool.free.len() as u64, pool.bytes as u64)
+    } else {
         let pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
         (pool.len() as u64, pool.iter().map(|v| v.capacity() as u64).sum::<u64>())
     };
@@ -4796,7 +4840,7 @@ impl Shadow {
         if !crate::host::read_into((start + at) as *const u8, title) {
             return 0;
         }
-        if simd_copy_back() {
+        if simd_copy_back() || (n <= PIECE && fast_returns()) {
             return WAS_SCRATCH.with(|cell| {
                 let mut was = cell.borrow_mut();
                 was.clear();
@@ -6364,7 +6408,7 @@ impl Shadow {
         title.clear();
         title.resize(n, 0);
         let mapped = crate::host::read_into((start + at) as *const u8, title);
-        if simd_copy_back() {
+        if simd_copy_back() || (n <= PIECE && fast_returns()) {
             return WAS_SCRATCH.with(|cell| {
                 let mut was = cell.borrow_mut();
                 was.clear();
@@ -8261,7 +8305,9 @@ pub(crate) fn ram_census_stats() -> ShadowRamStats {
     } else {
         (0, 0)
     };
-    let (snapshot_count, snapshot_bytes) = if let Ok(pool) = POOL.try_lock() {
+    let (snapshot_count, snapshot_bytes) = if fast_returns() {
+        UMA_FREE.try_lock().map(|p| (p.free.len(), p.bytes as u64)).unwrap_or_default()
+    } else if let Ok(pool) = POOL.try_lock() {
         (pool.len(), pool.iter().map(|v| v.capacity() as u64).sum())
     } else {
         (0, 0)
@@ -8697,3 +8743,6 @@ pub(crate) fn slot_window_ages() -> [[u64; 2]; 4] {
     }
     out
 }
+
+#[path="fv_ranges.rs"]
+mod fv_ranges;

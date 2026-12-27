@@ -103,15 +103,25 @@ pub(crate) fn room(memory: Option<[u64; 4]>) {
     // spares while the system is short of memory, and idle blocks let go now,
     // not at the pool's next allocation.)
     let pressure = crate::residency::pressured();
-    let limit = if over_line { 0 } else { spares(memory, crate::host::keep_freed() && !pressure) };
+    let band = crate::residency::ram_guard::level();
+    let stream = crate::residency::texture_stream::level();
+    let limit = if over_line || band >= 2 || stream > 0 { 0 } else {
+        let normal = spares(memory, crate::host::keep_freed() && !pressure);
+        if band > 0 { normal.min(1) } else { normal }
+    };
     SPARES.store(limit, Ordering::Relaxed);
     let tick = now();
     if let Ok(mut pool) = TEXTURES.try_lock() {
         pool.drain_sparse = over_line;
+        let before = pool.blocks();
         pool.reclaim(tick, limit, true);
+        let released = before.saturating_sub(pool.blocks());
+        if stream > 0 && released > 0 {
+            tracing::info!(stream, released, heap_mib = (released as u64 * block_bytes()) >> 20, "UMA idle texture blocks released");
+        }
     }
     if let Ok(mut pool) = STAGING.try_lock() {
-        let staging_limit = if crate::residency::critical_commit() {
+        let staging_limit = if band >= 2 || crate::residency::critical_commit() {
             0
         } else if pressure {
             1
@@ -131,7 +141,7 @@ pub(crate) fn room(memory: Option<[u64; 4]>) {
         }
     }
     if let Ok(mut pool) = EXACT_BUFFERS.try_lock() {
-        let exact_limit = if crate::residency::critical_commit() {
+        let exact_limit = if band >= 2 || crate::residency::critical_commit() {
             0
         } else if pressure {
             1
@@ -1714,4 +1724,9 @@ mod tests {
         assert_eq!(p.drain(late + 1, size, 0, &std::collections::HashSet::from([3])), [1]);
         assert!(!p.blocks[3].as_ref().unwrap().drain);
     }
+}
+
+pub(crate) fn cold_blocks(raws: &[usize]) -> Vec<bool> {
+    let placed = PLACED.read().unwrap_or_else(|e| e.into_inner());
+    crate::residency::texture_stream::complete(&placed, raws)
 }

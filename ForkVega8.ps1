@@ -131,14 +131,14 @@ $SunPatchAddrs = '0x5705b63','0x97dc50','0xcc146b','0x1ce8bb7','0x5ad0b19','0x22
 function O { param($k,$p,$n,$note,$vals,$def,$names) [pscustomobject]@{Key=$k;Page=$p;Name=$n;Note=$note;Vals=$vals;Def=$def;Names=$names} }
 $Opts = @(
   (O FvReturn 'Avancado' 'Batch comparison' 'Return compares copies across CPU cores.' @('1','0') '1' @('Enabled','Default')),
-  (O FvTaps 'Avancado' 'Short taps' 'Return retains short taps for up to 300 ms.' @('1','0') '1' @('Enabled','Default')),
+  (O FvTaps 'Avancado' 'Short taps' 'Polls every 4 ms and keeps undelivered taps for up to 420 ms.' @('1','0') '1' @('Enabled','Default')),
   (O FvRelay 'Avancado' 'Command relay' 'Relay 2 may cause character distortion.' @('base','1','2') 'base' @('Default','Relay 1','Relay 2')),
   (O DrawPlan 'Avancado' 'Descriptor index' 'Draw reuses descriptor lookups.' @('0','1') '0' @('Default','Enable')),
   (O DrawSigs 'Avancado' 'D3D12 signatures' 'Draw caches indirect command signatures.' @('0','1') '0' @('Default','Enable')),
   (O DrawChunk 'Avancado' 'Translation batch' 'Words per batch. Default is 1024.' @('512','1024','2048') '1024'),
-  (O LabWide 'Avancado' 'Parallel comparison' 'Distributes comparisons across threads.' @('base','2','4','6','8') 'base' @('Default','2','4','6','8')),
+  (O LabWide 'Avancado' 'Parallel comparison' 'Distributes comparisons across threads.' @('base','2','3','4','6','8') 'base' @('Default','2','3','4','6','8')),
   (O LabFV_SIMD 'Avancado' 'AVX2 comparison' 'Compares blocks of 128 bytes.' @('0','1') '0' @('Default','Test')),
-  (O LabFV_UNIQUE 'Avancado' 'Duplicate ranges' 'Compares identical ranges once per submission.' @('0','1') '0' @('Default','Test')),
+  (O LabFV_UNIQUE 'Avancado' 'Duplicate ranges' 'Fallback for exact matches when VICTORY_FV_SHARE_SCANS=0.' @('0','1') '0' @('Default','Test')),
   (O LabFV_POOL 'Avancado' 'Buffer reuse' 'Finds a suitable free buffer by size.' @('0','1') '0' @('Default','Test')),
   (O LabFV_PRESSURE 'Avancado' 'Adaptive memory' 'Experimental memory pressure handling.' @('0','1') '0' @('Default','Test')),
   (O LabVIEW_CACHE_FINE 'Avancado' 'Descriptor cache' 'Controls fine-grained view caching.' @('0','1','off') '0' @('Default','Enable','Disable')),
@@ -161,7 +161,7 @@ $Opts = @(
   (O Land 'Desempenho' 'Copy threads' 'Threads for copying data back.' @('1','2','3','4','6') '3'),
   (O Window 'Desempenho' 'Memory window (KB)' 'Window size for memory copies.' @('64','128','256','512') '64'),
   (O VramMB 'Desempenho' 'Video memory budget (MB)' 'Auto lets the runtime choose the budget.' @('auto','4096','5120','6144') 'auto' @('Auto','4096','5120','6144')),
-  (O CardBuf 'Desempenho' 'GPU buffer copies (MB)' 'Larger limits can increase memory use.' @('128','256','512') '128'),
+  (O CardBuf 'Desempenho' 'GPU buffer copies (MB)' 'Larger limits can increase memory use.' @('128','256','320','512') '128'),
   (O Anim 'Avancado' 'Interface animations' 'Animates transitions and controls.' @('1','0') '1' @('On','Off')),
   (O Splash 'Avancado' 'Splash screen' 'Shows startup and shader progress.' @('1','0') '1' @('On','Off'))
 )
@@ -301,12 +301,12 @@ $SplashOn = ([string](Get-P $cfg 'Splash' '1') -ne '0') -and -not $TestDir
 $AnimOn = ([string](Get-P $cfg 'Anim' '1') -ne '0')
 $FirstRun = -not (Test-Path $ConfigFile)
 $bootSplash = $null
-if ($SplashOn) { try { $bootSplash = [FvSplash]::RunOnThread('Starting launcher', $AnimOn); $bootSplash.Version = 'v2.2 Stable'; $bootSplash.Step('Settings loaded') } catch { $bootSplash = $null } }
+if ($SplashOn) { try { $bootSplash = [FvSplash]::RunOnThread('Starting launcher', $AnimOn); $bootSplash.Version = 'v2.2.2 Memory Preview'; $bootSplash.Step('Settings loaded') } catch { $bootSplash = $null } }
 function Boot-Step($t) { if ($bootSplash) { $bootSplash.Step($t) } }
 if (Test-Path $VictoryExe) { Boot-Step 'Runtime detected' }
 
 Boot-Step 'Loading interface'
-$AppVersion = '2.2 Stable'
+$AppVersion = '2.2.2 Memory Preview'
 if (-not ('FvForm' -as [type])) {
 Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Drawing; using System.Drawing.Drawing2D;
@@ -1221,7 +1221,7 @@ function Get-LaunchEnv {
     $e['VICTORY_FV_CHUNK'] = if ($c.DrawChunk -in '512','2048') {$c.DrawChunk} else {'1024'}
   }
   & {
-    if ($c.LabWide -in '2','4','6','8') { $e['VICTORY_WIDE_THREADS']=$c.LabWide }
+    if ($c.LabWide -in '2','3','4','6','8') { $e['VICTORY_WIDE_THREADS']=$c.LabWide }
     if ($c.LabFV_SIMD -eq '1') { $e['VICTORY_FV_SIMD']='1' }
     if ($c.LabFV_UNIQUE -eq '1') { $e['VICTORY_FV_UNIQUE']='1' }
     if ($c.LabFV_POOL -eq '1') { $e['VICTORY_FV_POOL']='1' }
@@ -1244,7 +1244,7 @@ function Start-Victory($vArgs, $log) {
     try { $digest = [BitConverter]::ToString($sha.ComputeHash($inputStream)).Replace('-','') }
     finally { $inputStream.Dispose() }
   } finally { $sha.Dispose() }
-  $meta = @("Mode=Return Stable","SHA256=$digest")
+  $meta = @("Mode=Return Memory Preview","SHA256=$digest")
   foreach ($k in $e.Keys) { if ($k -match '^VICTORY_(FV_|THIN_THREADS|RELAY$|WIDE_THREADS|LOCKFREE_POOLS|VIEW_CACHE_FINE|OUTPUT|RENDER_SCALE|LAND_THREADS|CARD_BUFFERS_MB|VRAM_BUDGET_MB|POOL_FULLEST|POOL_SPARE_BLOCKS)') { $meta += "$k=$($e[$k])" } }
   $meta | Set-Content -LiteralPath (Join-Path (Split-Path $log) 'teste10fps.txt') -Encoding UTF8
   $psi = New-Object Diagnostics.ProcessStartInfo

@@ -342,6 +342,10 @@ pub(crate) fn depth_and_unordered(this: This) -> bool {
     !this.is_null() && resource(this).desc.flags & 6 == 6
 }
 
+#[cfg(windows)]
+#[path="stencil_transfer.rs"]
+mod stencil_transfer;
+
 /// The colour twin of a depth texture the title also writes as unordered
 /// access. The console allows both on one texture; the host gives a depth
 /// texture no unordered access, so shaders write a colour texture of the
@@ -367,7 +371,7 @@ pub(crate) struct Twin {
     /// that plane (8 bits a texel) and this the buffer the two are copied
     /// through: no colour format shares a family with a depth-stencil
     /// format, but the host copies between a buffer and one plane.
-    pub(crate) through: Option<windows::Win32::Graphics::Direct3D12::ID3D12Resource>,
+    pub(crate) through: Option<stencil_transfer::StencilTransfer>,
     /// For a depth texture with a stencil plane: the twin of its depth
     /// plane, 16 bits a texel for the console's 16-bit depth-stencil
     /// formats and a 32-bit float otherwise. No host colour format holds
@@ -549,6 +553,7 @@ fn twin_texture(
         let of = unsafe { depth.GetDesc() };
         let planes = u32::from(of.MipLevels) * u32::from(of.DepthOrArraySize);
         let mut bytes = 0;
+        let mut rows = vec![D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default(); planes as usize];
         // SAFETY: a plain query; the out pointer is ours.
         unsafe {
             host.device.GetCopyableFootprints(
@@ -556,17 +561,27 @@ fn twin_texture(
                 planes,
                 planes,
                 0,
-                None,
+                Some(rows.as_mut_ptr()),
                 None,
                 None,
                 Some(&mut bytes),
             );
         }
-        let Some(buffer) = host.uav_buffer(bytes) else {
+        let compact = host_is_uma(&host.device)
+            && std::env::var_os("VICTORY_FV_STENCIL_BATCH").is_none_or(|v| v != "0");
+        let (chunk, scratch) = stencil_transfer::plan(&mut rows, bytes, compact);
+        if chunk == 0 || scratch == 0 || scratch == u64::MAX {
+            TWINS[1].fetch_add(1, Relaxed);
+            return None;
+        }
+        let Some(buffer) = host.uav_buffer(scratch) else {
             TWINS[1].fetch_add(1, Relaxed);
             return None;
         };
-        Some(buffer)
+        if scratch < bytes {
+            tracing::info!(bytes, scratch, planes, chunk, "stencil scratch reuse");
+        }
+        Some(stencil_transfer::StencilTransfer { buffer, rows: rows.into_boxed_slice(), chunk })
     } else {
         None
     };
@@ -2788,7 +2803,14 @@ pub(crate) fn let_go_idle() -> bool {
     } else {
         (idle_ms, most)
     };
-    let refresh_ms = (idle_ms / 4).clamp(2_000, idle_ms.max(2_000));
+    // Keep the normal lifetime for mixed heaps. Respect an explicit floor.
+    let stream = crate::residency::texture_stream::level();
+    let early_ms = if safe_show && most != u64::MAX && stream > 0
+        && std::env::var_os("VICTORY_TEXTURE_IDLE_FLOOR_MS").is_none() {
+        idle_ms.min(if stream >= 2 { 1500 } else { 2500 })
+    } else { idle_ms };
+    let mut cold = std::collections::HashSet::new();
+    let refresh_ms = (idle_ms / 4).clamp(2_000, idle_ms.max(2_000)).min(early_ms);
     // For the trail (`crate::host::trail`): how many went, their bytes,
     // and the first one.
     let (mut went, mut bytes, mut first) = (0u64, 0u64, None);
@@ -2819,7 +2841,7 @@ pub(crate) fn let_go_idle() -> bool {
                     r.host.used.store(now, Relaxed);
                     continue;
                 }
-                let need_ms = if host.in_l0 { l0_idle_ms } else { idle_ms };
+                let need_ms = if host.in_l0 { l0_idle_ms } else { early_ms };
                 if crate::host::long_ago(used, need_ms, IDLE_FRAMES) {
                     by_age.push((used & 0xffff_ffff, at));
                 }
@@ -2843,8 +2865,16 @@ pub(crate) fn let_go_idle() -> bool {
                 })
                 .collect();
             let free = crate::pool::block_free(&raws);
+            if early_ms < idle_ms {
+                let clean: Vec<_> = by_age.iter().zip(&raws).map(|(&(_, at), &raw)| {
+                    if crate::texture::host_wrote(at) { 0 } else { raw }
+                }).collect();
+                for (&(_, at), full) in by_age.iter().zip(crate::pool::cold_blocks(&clean)) {
+                    if full { cold.insert(at); }
+                }
+            }
             let mut keyed: Vec<(std::cmp::Reverse<u64>, u64, usize)> =
-                by_age.iter().zip(free).map(|(&(age, at), f)| (std::cmp::Reverse(f >> 20), age, at)).collect();
+                by_age.iter().zip(free).map(|(&(age, at), f)| (std::cmp::Reverse((f >> 20) | if cold.contains(&at) { 1u64 << 63 } else { 0 }), age, at)).collect();
             keyed.sort_unstable();
             by_age = keyed.into_iter().map(|(_, age, at)| (age, at)).collect();
         }
@@ -2923,7 +2953,7 @@ pub(crate) fn let_go_idle() -> bool {
                     let (need_ms, under_limit) = if host.in_l0 {
                         (l0_idle_ms, l0_bytes < l0_most)
                     } else {
-                        (idle_ms, dedicated_bytes < most)
+                        (if cold.contains(&at) { early_ms } else { idle_ms }, dedicated_bytes < most)
                     };
                     under_limit && crate::host::long_ago(r.host.used.load(Relaxed), need_ms, IDLE_FRAMES)
                 } else {

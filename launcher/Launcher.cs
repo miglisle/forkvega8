@@ -3,9 +3,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyTitle("Fork Vega 8 Stable")]
+[assembly: System.Reflection.AssemblyTitle("Fork Vega 8 Memory Preview")]
 [assembly: System.Reflection.AssemblyProduct("Fork Vega 8")]
-[assembly: System.Reflection.AssemblyVersion("2.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.2.0")]
 
 static class Launcher
 {
